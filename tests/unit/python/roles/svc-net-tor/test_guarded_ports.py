@@ -35,10 +35,15 @@ ROLE = PROJECT_ROOT / "roles/svc-net-tor"
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
 VARS = ROLE / ROLE_FILE_VARS_MAIN
 FRAGMENT = ROLE / "templates/nftables.conf.j2"
+LISTENERS = (ROLE / "templates/torrc.j2", ROLE / "templates/dnsmasq-tor-onion.conf.j2")
 
 _VARIABLE = re.compile(r"\{\{\s*([A-Z][A-Z0-9_]*)\s*\}\}")
 _PORT_KEY = re.compile(r"services\.tor\.ports\.local\.([a-z0-9_]+)")
 _DROP_RULE = re.compile(r"^\s*(?!#).*\b(?P<protocol>tcp|udp)\s+dport\b.*\bdrop\b")
+_LISTENER = re.compile(
+    r"^\s*(?:SocksPort|TransPort|DNSPort|listen-address=)\s*(?P<target>.*)$"
+)
+_IPV6_TARGET = re.compile(r"\[|::|ipv6", re.IGNORECASE)
 
 
 def _declared_ports() -> dict[str, int]:
@@ -171,6 +176,29 @@ class TestGuardCoversIpv6(unittest.TestCase):
         for admitted in {entry["admitted"] for entry in guarded}:
             with self.subTest(admitted=admitted):
                 self.assertIn(f"set {admitted}_ipv6 {{", lines)
+
+    def test_the_ipv6_sets_admit_loopback_only_while_tor_listens_on_ipv4(self) -> None:
+        targets = [
+            match.group("target")
+            for path in LISTENERS
+            for match in map(_LISTENER.match, read_text(str(path)).splitlines())
+            if match is not None
+        ]
+        self.assertTrue(targets, "no Tor or dnsmasq listener found")
+        self.assertEqual(
+            [target for target in targets if _IPV6_TARGET.search(target)],
+            [],
+            "a Tor or dnsmasq listener on IPv6 needs the role /64s in the IPv6 "
+            "guard sets",
+        )
+        declared = load_yaml_any(str(VARS))
+        self.assertIn("['ipv4']", declared["TOR_CONTAINER_DNS_HOST"])
+        self.assertEqual(
+            declared["TOR_EGRESS_CLIENT_IPV6_CIDRS"],
+            "{{ [NETWORK_LOOPBACK_IPV6_CIDR] }}",
+            "every Tor and dnsmasq listener is IPv4, so an IPv6 source beyond "
+            "loopback reaches no listener and admitting one only widens the guard",
+        )
 
 
 if __name__ == "__main__":
