@@ -114,6 +114,7 @@ STALWART_RCPT_THROTTLE_KEY:
   senderDomain: true
   rcpt: true
 STALWART_RCPT_THROTTLE_RULE: "is_empty(authenticated_as)"
+STALWART_MX_IP_STRATEGY: "{{ MAIL_OUTBOUND_IPV4_PIN | bool | ternary('v4Only', 'v4ThenV6') }}"
 
 STALWART_BAN_PERIOD_MS: "{{ (lookup('config', application_id, 'services.stalwart.ban_period_seconds') | int) * 1000 }}"
 STALWART_BAN_PERIODS:
