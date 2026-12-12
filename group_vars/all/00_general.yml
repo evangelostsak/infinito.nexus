@@ -53,6 +53,8 @@ MAIL_PROVIDER: "web-app-stalwart" # Active mail provider role. Set to web-app-ma
 
 MAIL_PRODUCTION_HOST: "" # Public FQDN of a reachable mail server; when set, the provider asserts its live DNS/TLS/SMTP hard facts.
 MAIL_PRODUCTION_RESOLVER: "" # Resolver those assertions query; empty uses the host's /etc/resolv.conf.
+MAIL_OUTBOUND_IPV6: false # Lifts the IPv4 pin of outbound SMTP; requires MAIL_PRODUCTION_HOST, whose check then fails on an IPv6 address without a PTR naming the mail host.
+MAIL_OUTBOUND_IPV4_PIN: "{{ NETWORK_IPV6_ACTIVE | bool and not (MAIL_OUTBOUND_IPV6 | bool) }}"
 
 DOCKER_IN_CONTAINER: "{{ (ansible_facts['env']['container'] | default('')) != '' }}"
 DOCKER_RESTART_POLICY: "unless-stopped" # Default restart parameter for docker containers
