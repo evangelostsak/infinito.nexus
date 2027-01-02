@@ -39,6 +39,7 @@ def configuration(channels: list[dict], scheme: str) -> dict:
         "MATTERBRIDGE_MATRIX_URL": f"{scheme}://matrix.example.org",
         "MATTERBRIDGE_PORT": 4242,
         "MATTERBRIDGE_MATRIX_ID": "@bridge:example.org",
+        "NETWORK_LOOPBACK_IPV4": "127.0.0.1",
     }
     rendered = Templar(loader=DataLoader(), variables=variables).template(
         _trust_as_template(read_text(str(TEMPLATE))), escape_backslashes=False
