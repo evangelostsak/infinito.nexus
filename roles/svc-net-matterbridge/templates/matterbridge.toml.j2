@@ -16,7 +16,7 @@ Server={{ MATTERBRIDGE_MATRIX_URL | to_json }}
 MxID={{ MATTERBRIDGE_MATRIX_ID | to_json }}
 Token={{ MATTERBRIDGE_MATRIX_TOKEN | to_json }}
 DeviceID={{ MATTERBRIDGE_MATRIX_DEVICE | to_json }}
-http_proxy="http://127.0.0.1:9"
+http_proxy="http://{{ NETWORK_LOOPBACK_IPV4 }}:9"
 RemoteNickFormat="{NICK}: "
 UseUserName=true
 IgnoreNicks="`"
@@ -26,7 +26,7 @@ ReplaceMessages=[["(?i)@(all|channel|here)(\\b|_)", "@\u200b$1$2"], ["(?i)@([a-z
 
 {% endif %}
 [api.health]
-BindAddress="127.0.0.1:{{ MATTERBRIDGE_PORT }}"
+BindAddress="{{ NETWORK_LOOPBACK_IPV4 }}:{{ MATTERBRIDGE_PORT }}"
 
 [[gateway]]
 name="api.health"
