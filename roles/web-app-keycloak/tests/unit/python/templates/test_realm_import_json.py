@@ -166,6 +166,7 @@ ORGANIZATION_VARIABLES = (
     "KEYCLOAK_MANAGED_ATTRIBUTE",
     "KEYCLOAK_STORE_FIXTURE_CLIENT_ID",
     "KEYCLOAK_STORE_FIXTURE_CLIENT_SECRET",
+    "KEYCLOAK_INVITE_CLIENT_ID",
     "KEYCLOAK_STORE_FIXTURE_ENABLED",
 )
 MEMBERS_CLIENT_SECRET = "e" * 64
@@ -270,7 +271,11 @@ CONTEXT = {
     "KEYCLOAK_PROXY_CLIENTS": [],
     "LDAP_ONLY": False,
     "OIDC": {
-        "CLIENT": {"SECRET": "s3cret", "ID": "example.com"},
+        "CLIENT": {
+            "SECRET": "s3cret",
+            "ID": "example.com",
+            "LOGOUT_RETURN_DASHBOARD_URL": "https://auth.example.com/infinito/logout-return/dashboard/",
+        },
         "ATTRIBUTES": {
             "USERNAME": "preferred_username",
             "NEXTCLOUD_UID": OIDC_VARS["defaults_oidc"]["ATTRIBUTES"]["NEXTCLOUD_UID"],
