@@ -29,7 +29,8 @@ def _write_task() -> dict:
         step["vars"]
         for task in tasks
         for step in task.get("block", [])
-        if step["vars"]["netns_request_result"] == "jellyfin_network_written"
+        if step.get("vars", {}).get("netns_request_result")
+        == "jellyfin_network_written"
     )
 
 
