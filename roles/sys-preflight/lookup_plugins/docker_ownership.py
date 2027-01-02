@@ -29,23 +29,21 @@ from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
 from utils.preflight.context import DeployClosureContext, deploy_closure_context
-from utils.preflight.ownership import labelled_ownership_errors, parse_labelled
+from utils.preflight.ownership import (
+    LAUNCHER_PATH,
+    container_names,
+    labelled_ownership_errors,
+    parse_labelled,
+)
 from utils.roles.entity.name import entity_name
 
 _KINDS = ("container", "volume")
 
 
 def _container_names(context: DeployClosureContext, role: str) -> list[str]:
-    if context.config(role, "networks.local.launcher", False) is True:
+    if context.config(role, LAUNCHER_PATH, False) is True:
         return []
-    services = (context.applications.get(role) or {}).get("services") or {}
-    names = []
-    for key, entry in sorted(services.items()):
-        if isinstance(entry, dict) and "name" in entry:
-            name = str(context.config(role, f"services.{key}.name", "") or "").strip()
-            if name:
-                names.append(name)
-    return names
+    return container_names(context.applications, role, context.config)
 
 
 def _volume_names(context: DeployClosureContext, role: str) -> list[str]:
