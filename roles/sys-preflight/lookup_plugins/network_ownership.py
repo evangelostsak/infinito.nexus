@@ -10,7 +10,8 @@ Args:
 
 Returns:
     ``{"errors": [...], "recreatable": [{"name": ..., "owners": [...]}],
-    "relocatable": {name: [subnet, ...]}, "borrowed": {name: [subnet, ...]}}``
+    "relocatable": {name: [subnet, ...]}, "borrowed": {name: [subnet, ...]},
+    "launched": [name, ...]}``
     over every role the deploy may run on the host
     (:func:`utils.roles.invocations.deploy_closure`) that declares
     ``networks.local.subnet``, next to the IPv6 /64 its network renders
@@ -23,6 +24,9 @@ Returns:
     :func:`utils.preflight.networks.relocatable_networks` with the subnets
     they move to. ``borrowed`` holds the same over the roles the host does not
     deploy: a consumer creates the network of such a role to join it.
+    ``launched`` holds the containers of the roles this deploy runs whose
+    ``meta/networks.yml`` sets ``local.launcher: true``, which start outside
+    every stack.
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ from utils.preflight.networks import (
     recreatable_networks,
     relocatable_networks,
 )
+from utils.preflight.ownership import LAUNCHER_PATH, container_names
 from utils.roles.entity.name import entity_name
 from utils.roles.invocations import deploy_closure
 from utils.roles.validation.invokable import types_from_group_names
@@ -169,5 +174,11 @@ class LookupModule(LookupBase):
                 ],
                 "relocatable": relocatable_networks(networks, declared),
                 "borrowed": relocatable_networks(networks, borrowed),
+                "launched": sorted(
+                    name
+                    for role in rebuilt
+                    if ctx.lookup_config(role, LAUNCHER_PATH, False) is True
+                    for name in container_names(applications, role, ctx.lookup_config)
+                ),
             }
         ]
