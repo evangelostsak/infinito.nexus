@@ -2,7 +2,7 @@
   "title": "Etherpad",
   "skinName": "colibris",
   "skinVariants": "super-light-toolbar super-light-editor light-background",
-  "ip": "0.0.0.0",
+  "ip": "{{ lookup('bind_any', application_id) }}",
   "port": {{ ETHERPAD_PORT }},
   "dbType": "postgres",
   "dbSettings": {
