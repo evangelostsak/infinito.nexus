@@ -45,9 +45,10 @@ class TestMigrationStacks(unittest.TestCase):
             "matomo": ["matomo\t/opt/compose/matomo"],
         }
         self.assertEqual(
-            migration_stacks(listings, COMPOSITIONS, ENTITIES),
+            migration_stacks(listings, COMPOSITIONS, ENTITIES, []),
             {
                 "stacks": ["/opt/compose/matomo", "/opt/compose/postgres"],
+                "launched": [],
                 "stranded": [],
                 "strangers": [],
             },
@@ -55,16 +56,17 @@ class TestMigrationStacks(unittest.TestCase):
 
     def test_a_network_without_containers_plans_nothing(self):
         self.assertEqual(
-            migration_stacks({"matomo": []}, COMPOSITIONS, ENTITIES),
-            {"stacks": [], "stranded": [], "strangers": []},
+            migration_stacks({"matomo": []}, COMPOSITIONS, ENTITIES, []),
+            {"stacks": [], "launched": [], "stranded": [], "strangers": []},
         )
 
     def test_a_container_outside_compose_is_a_stranger(self):
         listings = {"matomo": ["probe\t", "matomo\t/opt/compose/matomo"]}
         self.assertEqual(
-            migration_stacks(listings, COMPOSITIONS, ENTITIES),
+            migration_stacks(listings, COMPOSITIONS, ENTITIES, []),
             {
                 "stacks": ["/opt/compose/matomo"],
+                "launched": [],
                 "stranded": [],
                 "strangers": ["container 'probe' on network 'matomo'"],
             },
@@ -73,7 +75,7 @@ class TestMigrationStacks(unittest.TestCase):
     def test_a_compose_project_elsewhere_is_a_stranger(self):
         listings = {"matomo": ["tools\t/srv/tools", "deep\t/opt/compose/matomo/nested"]}
         self.assertEqual(
-            migration_stacks(listings, COMPOSITIONS, ENTITIES)["strangers"],
+            migration_stacks(listings, COMPOSITIONS, ENTITIES, [])["strangers"],
             [
                 "container 'tools' on network 'matomo'",
                 "container 'deep' on network 'matomo'",
@@ -83,7 +85,7 @@ class TestMigrationStacks(unittest.TestCase):
     def test_a_trailing_slash_on_the_compositions_still_matches(self):
         listings = {"matomo": ["matomo\t/opt/compose/matomo"]}
         self.assertEqual(
-            migration_stacks(listings, "/opt/compose/", ENTITIES)["stacks"],
+            migration_stacks(listings, "/opt/compose/", ENTITIES, [])["stacks"],
             ["/opt/compose/matomo"],
         )
 
@@ -95,7 +97,7 @@ class TestMigrationStacks(unittest.TestCase):
                 "gitea\t/opt/compose/gitea",
             ]
         }
-        plan = migration_stacks(listings, COMPOSITIONS, ENTITIES)
+        plan = migration_stacks(listings, COMPOSITIONS, ENTITIES, [])
         self.assertEqual(
             plan["stranded"], ["/opt/compose/gitea", "/opt/compose/nextcloud"]
         )
@@ -110,19 +112,31 @@ class TestMigrationStacks(unittest.TestCase):
             ]
         }
         self.assertEqual(
-            migration_stacks(listings, COMPOSITIONS, ["discourse"]),
+            migration_stacks(listings, COMPOSITIONS, ["discourse"], []),
             {
                 "stacks": ["/opt/compose/discourse"],
+                "launched": [],
                 "stranded": [],
                 "strangers": ["container 'probe' on network 'matomo'"],
             },
         )
 
+    def test_a_container_a_role_launches_itself_is_no_stranger(self):
+        listings = {
+            "postgres": ["discourse\t", "probe\t"],
+            "redis": ["discourse\t"],
+        }
+        plan = migration_stacks(
+            listings, COMPOSITIONS, ENTITIES, ["discourse", "elsewhere"]
+        )
+        self.assertEqual(plan["launched"], ["discourse"])
+        self.assertEqual(plan["strangers"], ["container 'probe' on network 'postgres'"])
+
 
 class TestKeptNetworks(unittest.TestCase):
     def test_a_borrowed_network_moves_unless_another_stack_needs_it(self):
         listings = {
-            "baserow": ["matomo\t/opt/compose/matomo"],
+            "baserow": ["matomo\t/opt/compose/matomo", "discourse\t"],
             "empty": [],
             "gitea": ["matomo\t/opt/compose/matomo", "gitea\t/opt/compose/gitea"],
             "mail": ["probe\t"],
@@ -134,6 +148,7 @@ class TestKeptNetworks(unittest.TestCase):
                 COMPOSITIONS,
                 ENTITIES,
                 ["baserow", "empty", "mail", "gitea"],
+                ["discourse"],
             ),
             ["gitea", "mail"],
         )
@@ -141,9 +156,16 @@ class TestKeptNetworks(unittest.TestCase):
 
 class TestStackContainers(unittest.TestCase):
     def test_only_the_stopped_stacks_are_listed_oldest_first(self):
-        lines = ["app\t/opt/compose/matomo", "probe\t", "db\t/opt/compose/matomo"]
+        lines = [
+            "4\tdiscourse\t\t",
+            "3\tapp\tFalse\t/opt/compose/matomo",
+            "2\tprobe\t\t",
+            "1\tdb\tFalse\t/opt/compose/matomo",
+            "0\tjob\tTrue\t/opt/compose/matomo",
+        ]
         self.assertEqual(
-            stack_containers(lines, ["/opt/compose/matomo"]), ["db", "app"]
+            stack_containers(lines, ["/opt/compose/matomo"], ["discourse"]),
+            ["1", "3", "4"],
         )
 
 
