@@ -250,35 +250,49 @@ class TestPreflightFilters(unittest.TestCase):
             {
                 "ansible_loop_var": "preflight_migrate_network",
                 "preflight_migrate_network": "postgres",
-                "stdout_lines": ["matomo\t/opt/compose/matomo", "probe\t"],
+                "stdout_lines": [
+                    "matomo\t/opt/compose/matomo",
+                    "probe\t",
+                    "discourse\t",
+                ],
             }
         ]
         self.assertEqual(
-            preflight_migration_stacks(results, "/opt/compose", ["postgres"]),
+            preflight_migration_stacks(
+                results, "/opt/compose", ["postgres"], ["discourse"]
+            ),
             {
                 "stacks": ["/opt/compose/matomo"],
+                "launched": ["discourse"],
                 "stranded": ["/opt/compose/matomo"],
                 "strangers": ["container 'probe' on network 'postgres'"],
             },
         )
         self.assertEqual(
-            preflight_kept_networks(results, "/opt/compose", ["matomo"], ["postgres"]),
+            preflight_kept_networks(
+                results, "/opt/compose", ["matomo"], ["postgres"], ["discourse"]
+            ),
             ["postgres"],
         )
 
     def test_the_stack_containers_read_the_container_listing(self):
         self.assertEqual(
             preflight_stack_containers(
-                ["app\t/opt/compose/matomo", "db\t/opt/compose/matomo", "other\t"],
+                [
+                    "3\tdiscourse\t\t",
+                    "2\tapp\tFalse\t/opt/compose/matomo",
+                    "1\tother\t\t",
+                ],
                 ["/opt/compose/matomo"],
+                ["discourse"],
             ),
-            ["db", "app"],
+            ["2", "3"],
         )
 
     def test_an_empty_loop_plans_nothing(self):
         self.assertEqual(
-            preflight_migration_stacks([], "/opt/compose", []),
-            {"stacks": [], "stranded": [], "strangers": []},
+            preflight_migration_stacks([], "/opt/compose", [], []),
+            {"stacks": [], "launched": [], "stranded": [], "strangers": []},
         )
 
     def test_a_result_without_a_listing_is_a_filter_error(self):
@@ -286,6 +300,7 @@ class TestPreflightFilters(unittest.TestCase):
             preflight_migration_stacks(
                 [{"ansible_loop_var": "preflight_migrate_network"}],
                 "/opt/compose",
+                [],
                 [],
             )
 
