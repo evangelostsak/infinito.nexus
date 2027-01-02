@@ -12,12 +12,14 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 SCOPE_SWARM = "swarm"
+ONE_OFF = "True"
 
 
 def migration_stacks(
     listings: Mapping[str, Iterable[str]],
     compositions: str,
     entities: Iterable[str],
+    launched: Iterable[str],
 ) -> dict[str, list[str]]:
     """Split the containers on the moved networks by the stack that holds them.
 
@@ -31,18 +33,24 @@ def migration_stacks(
             as the compose wrapper resolves an instance directory.
         entities: the entities whose stacks the deploy brings up again; a
             stack directory is named after its entity.
+        launched: the containers the roles of the deploy start outside every
+            stack, as the ``network_ownership`` lookup returns them.
 
     Returns:
         ``stacks``: the sorted compose working directories directly below
         ``compositions``, which the migration stops.
+        ``launched``: the sorted containers among ``launched`` on a moved
+        network, which the migration stops too.
         ``stranded``: the sorted stacks among them whose entity the deploy
         does not bring up again.
-        ``strangers``: one entry per container no such stack holds, which the
-        migration must not touch.
+        ``strangers``: one entry per other container no such stack holds, which
+        the migration must not touch.
     """
     base = PurePosixPath(compositions)
     returning = set(entities)
+    known = set(launched)
     stacks: set[str] = set()
+    found: set[str] = set()
     strangers: list[str] = []
     for network, lines in sorted(listings.items()):
         for line in lines:
@@ -52,10 +60,13 @@ def migration_stacks(
                 continue
             if working_dir and PurePosixPath(working_dir).parent == base:
                 stacks.add(working_dir)
+            elif name in known:
+                found.add(name)
             else:
                 strangers.append(f"container '{name}' on network '{network}'")
     return {
         "stacks": sorted(stacks),
+        "launched": sorted(found),
         "stranded": sorted(
             stack for stack in stacks if PurePosixPath(stack).name not in returning
         ),
@@ -68,6 +79,7 @@ def kept_networks(
     compositions: str,
     entities: Iterable[str],
     borrowed: Iterable[str],
+    launched: Iterable[str],
 ) -> list[str]:
     """The networks of roles outside the deploy that the migration leaves alone.
 
@@ -76,37 +88,47 @@ def kept_networks(
         compositions: as :func:`migration_stacks` takes it.
         entities: as :func:`migration_stacks` takes it.
         borrowed: the drifted networks of roles the host does not deploy.
+        launched: as :func:`migration_stacks` takes it.
 
     Returns:
         The sorted networks among ``borrowed`` that hold a container of a
-        stack the deploy does not bring up again, or of none.
+        stack the deploy does not bring up again, or a stranger.
     """
     returning = list(entities)
+    known = list(launched)
     kept = []
     for network in borrowed:
-        plan = migration_stacks({network: listings[network]}, compositions, returning)
+        plan = migration_stacks(
+            {network: listings[network]}, compositions, returning, known
+        )
         if plan["stranded"] or plan["strangers"]:
             kept.append(network)
     return sorted(kept)
 
 
-def stack_containers(lines: Iterable[str], stacks: Iterable[str]) -> list[str]:
+def stack_containers(
+    lines: Iterable[str], stacks: Iterable[str], launched: Iterable[str]
+) -> list[str]:
     """The containers a migration stops, in the order it starts them again.
 
     Args:
         lines: the output of ``container ps``, newest container first,
-            formatted as ``<id>\\t<compose working dir>``.
+            formatted as ``<id>\\t<name>\\t<compose one-off label>\\t<compose
+            working dir>``.
         stacks: ``stacks`` of :func:`migration_stacks`.
+        launched: ``launched`` of :func:`migration_stacks`.
 
     Returns:
-        The ids of the containers of ``stacks``, oldest first: compose creates
-        a container after the ones it depends on.
+        The ids of the containers of ``stacks`` and ``launched`` without the
+        one-off ones, oldest first: a container is created after the ones it
+        depends on.
     """
     held = set(stacks)
+    known = set(launched)
     return [
         container
-        for container, _, working_dir in (line.partition("\t") for line in lines)
-        if working_dir in held
+        for container, name, oneoff, working_dir in (line.split("\t") for line in lines)
+        if name in known or (working_dir in held and oneoff != ONE_OFF)
     ][::-1]
 
 
