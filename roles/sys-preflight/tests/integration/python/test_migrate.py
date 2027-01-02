@@ -51,6 +51,8 @@ elif args[:2] == ["network", "ls"]:
 else:
     with (base / "calls").open("a") as calls:
         calls.write(json.dumps(args) + "\\n")
+    if args[0] == "rm":
+        (base / "host").write_text(json.dumps({**host, "members": {}}))
     if args[:2] == host["refuse"]:
         sys.exit("refused")
 """
@@ -64,11 +66,17 @@ COMPOSE_HOST = {
     },
     "endpoint": {"Aliases": [], "IPAMConfig": None, "DriverOpts": None},
     "members": {
-        "matomo": [f"app\t{STACK}", f"db\t{STACK}"],
+        "matomo": [f"app\t{STACK}", f"db\t{STACK}", "discourse\t"],
         "baserow": [f"app\t{STACK}"],
         "gitea": ["gitea\t{compositions}/gitea"],
     },
-    "running": [f"app\t{STACK}", "gitea\t{compositions}/gitea", f"db\t{STACK}"],
+    "running": [
+        "discourse\tdiscourse\t\t",
+        f"app\tapp\tFalse\t{STACK}",
+        "gitea\tgitea\tFalse\t{compositions}/gitea",
+        f"db\tdb\tFalse\t{STACK}",
+        f"job\tjob\tTrue\t{STACK}",
+    ],
 }
 
 
@@ -87,7 +95,7 @@ SWARM_HOST = {
         {"Id": f"{name}-id", "Name": name, "Driver": "overlay", "Scope": "swarm"}
         for name in ("matomo", "baserow", "gitea")
     ],
-    "members": {},
+    "members": {"matomo": ["discourse\t\t"]},
     "running": [],
     "services": {
         "1": _service("matomo", "db", "matomo-id"),
@@ -154,6 +162,7 @@ def _migrate(
                     "baserow": ["10.192.8.0/24"],
                     "gitea": ["10.192.7.0/24"],
                 },
+                "launched": ["discourse"],
             },
             "ids": ["matomo"],
             "keeper": str(fake),
@@ -208,8 +217,8 @@ class TestMigrate(unittest.TestCase):
     def test_the_stacks_stand_still_while_their_networks_move(self) -> None:
         status, calls = _migrate("migrate.yml", COMPOSE_HOST, [])
         self.assertEqual(status, 0)
-        self.assertEqual(calls[0], ["stop", "db", "app"])
-        self.assertEqual(calls[-1], ["start", "db", "app"])
+        self.assertEqual(calls[0], ["stop", "db", "app", "discourse"])
+        self.assertEqual(calls[-1], ["start", "db", "app", "discourse"])
         self.assertEqual(
             [call for call in calls if call[:2] == ["network", "create"]],
             [
@@ -222,13 +231,15 @@ class TestMigrate(unittest.TestCase):
     def test_a_failed_move_starts_the_containers_again(self) -> None:
         status, calls = _migrate("migrate.yml", COMPOSE_HOST, ["network", "rm"])
         self.assertNotEqual(status, 0)
-        self.assertEqual(calls[-1], ["start", "db", "app"])
+        self.assertEqual(calls[-1], ["start", "db", "app", "discourse"])
 
     def test_the_swarm_services_are_kept_before_they_go_and_come_back(self) -> None:
         status, calls = _migrate("migrate_swarm.yml", SWARM_HOST, [])
         self.assertEqual(status, 0, calls)
-        self.assertEqual(len(calls), 3, calls)
-        kept, removed, restored = calls
+        self.assertEqual(len(calls), 5, calls)
+        kept, removed, stopped, retired, restored = calls
+        self.assertEqual(stopped, ["stop", "-t", "600", "discourse"])
+        self.assertEqual(retired, ["rm", "discourse"])
         self.assertEqual(kept[2:4], ["save", "--moves"])
         self.assertEqual(
             json.loads(kept[4]),
