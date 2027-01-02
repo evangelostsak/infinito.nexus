@@ -65,7 +65,8 @@
     preflight_migrate_plan: >-
       {{ preflight_migrate_containers.results
          | preflight_migration_stacks(preflight_migrate_compositions.stdout,
-                                      preflight_migrate_entities) }}
+                                      preflight_migrate_entities,
+                                      preflight_migrate_ownership.launched) }}
 
 - name: "🛑 Fail when a non-stack container sits on a network the migration empties"
   ansible.builtin.assert:
@@ -129,6 +130,19 @@
   loop: "{{ preflight_migrate_plan.stacks }}"
   loop_control:
     loop_var: preflight_migrate_stack
+
+- name: "🛑 Retire the containers a role launches outside every stack"
+  when: preflight_migrate_plan.launched | length > 0
+  block:
+    - name: "🛑 Stop the launched containers"
+      ansible.builtin.command:
+        argv: "{{ ['container', 'stop', '-t', '600'] + preflight_migrate_plan.launched }}"
+      changed_when: true
+
+    - name: "🗑️ Remove them so the deploy launches them again"
+      ansible.builtin.command:
+        argv: "{{ ['container', 'rm'] + preflight_migrate_plan.launched }}"
+      changed_when: true
 
 - name: "⏳ Wait until no container is left on a network the migration empties"
   ansible.builtin.command:
