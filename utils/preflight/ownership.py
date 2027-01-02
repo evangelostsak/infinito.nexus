@@ -8,9 +8,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
+    from typing import Any
 
 STACK_LABEL = "com.docker.stack.namespace"
+LAUNCHER_PATH = "networks.local.launcher"
 
 
 def parse_labelled(output: str) -> list[tuple[str, str, str]]:
@@ -40,6 +42,30 @@ def parse_labelled(output: str) -> list[tuple[str, str, str]]:
             (name, project, namespace) for name in names.split(",") if name.strip()
         )
     return objects
+
+
+def container_names(
+    applications: Mapping[str, Any],
+    role: str,
+    config: Callable[[str, str, Any], Any],
+) -> list[str]:
+    """The containers a role declares.
+
+    Args:
+        applications: the merged applications, which name the services.
+        role: the role whose containers are listed.
+        config: resolves ``(role, dotted path, default)`` to the rendered value.
+
+    Returns:
+        Every non-empty ``services.<key>.name`` of the role, in key order.
+    """
+    services = (applications.get(role) or {}).get("services") or {}
+    names = (
+        str(config(role, f"services.{key}.name", "") or "").strip()
+        for key, entry in sorted(services.items())
+        if isinstance(entry, dict) and "name" in entry
+    )
+    return [name for name in names if name]
 
 
 def labelled_ownership_errors(
