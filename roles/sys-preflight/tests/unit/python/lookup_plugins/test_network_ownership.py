@@ -13,6 +13,8 @@ MODULE = PLUGIN.__name__
 CONFIG = {
     ("web-app-matomo", "networks.local.subnet"): "192.168.31.0/24",
     ("web-app-matomo", "networks.local.former_project"): "piwik",
+    ("web-app-discourse", "networks.local.launcher"): True,
+    ("web-app-discourse", "services.discourse.name"): "forum",
 }
 
 
@@ -28,7 +30,12 @@ def _context(group_names):
 class TestNetworkOwnershipLookup(unittest.TestCase):
     def _run(self, terms, closure=None, side_effect=None, subnet6=None, whitelist=()):
         applications = unittest.mock.Mock()
-        applications.run.return_value = [{"web-app-matomo": {}}]
+        applications.run.return_value = [
+            {
+                "web-app-matomo": {"services": {"matomo": {"name": "matomo"}}},
+                "web-app-discourse": {"services": {"discourse": {"name": "forum"}}},
+            }
+        ]
         deployment = unittest.mock.Mock()
         deployment.run.return_value = [{"whitelist": list(whitelist)}]
         application_closure = unittest.mock.Mock()
@@ -87,6 +94,7 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                     "recreatable": [],
                     "relocatable": {"matomo": ["192.168.31.0/24"]},
                     "borrowed": {},
+                    "launched": [],
                 }
             ],
         )
@@ -110,6 +118,7 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                     "recreatable": [],
                     "relocatable": {},
                     "borrowed": {"matomo": ["192.168.31.0/24"]},
+                    "launched": [],
                 }
             ],
         )
@@ -137,6 +146,7 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                     ],
                     "relocatable": {"matomo": ["192.168.31.0/24"]},
                     "borrowed": {},
+                    "launched": [],
                 }
             ],
         )
@@ -187,7 +197,15 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
         result, _closure = self._run([probe, ["web-app-matomo"]])
         self.assertEqual(
             result,
-            [{"errors": [], "recreatable": [], "relocatable": {}, "borrowed": {}}],
+            [
+                {
+                    "errors": [],
+                    "recreatable": [],
+                    "relocatable": {},
+                    "borrowed": {},
+                    "launched": [],
+                }
+            ],
         )
 
     def test_an_ipv4_only_network_of_a_dual_stack_role_is_relocatable(self):
@@ -239,6 +257,21 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
         _result, closure = self._run([self._probe(), ["web-app-matomo", "servers"]])
         self.assertEqual(closure.call_args.args[1], ["web-app-matomo", "servers"])
         self.assertEqual(closure.call_args.kwargs["host_types"], ["server"])
+
+    def test_a_role_this_deploy_runs_names_the_containers_it_launches(self):
+        closure = {"web-app-matomo", "web-app-discourse"}
+        for whitelist, launched in (
+            ([], ["forum"]),
+            (["web-app-discourse"], ["forum"]),
+            (["web-app-matomo"], []),
+        ):
+            with self.subTest(whitelist=whitelist):
+                result, _closure = self._run(
+                    [self._probe(), ["web-app-matomo"]],
+                    closure=closure,
+                    whitelist=whitelist,
+                )
+                self.assertEqual(result[0]["launched"], launched)
 
     def test_an_unparsable_probe_is_rejected(self):
         with self.assertRaises(AnsibleError):
