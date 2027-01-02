@@ -38,7 +38,8 @@
       {{ preflight_migrate_containers.results
          | preflight_kept_networks(preflight_migrate_compositions.stdout,
                                    lookup('deploy_entities', group_names),
-                                   preflight_migrate_ownership.borrowed | list) }}
+                                   preflight_migrate_ownership.borrowed | list,
+                                   preflight_migrate_ownership.launched) }}
 
 - name: "🧮 Plan the compose stacks the migration stops"
   ansible.builtin.set_fact:
@@ -47,7 +48,8 @@
          | rejectattr('preflight_migrate_network', 'in', preflight_migrate_kept)
          | list
          | preflight_migration_stacks(preflight_migrate_compositions.stdout,
-                                      lookup('deploy_entities', group_names)) }}
+                                      lookup('deploy_entities', group_names),
+                                      preflight_migrate_ownership.launched) }}
 
 - name: "🛑 Fail when a container outside the compose stacks sits on a moved network"
   ansible.builtin.assert:
@@ -67,16 +69,14 @@
       which this deploy does not update. Add their applications to --id,
       deploy without --id, or remove those stacks, then deploy with --migrate again.
 
-- name: "🔍 List the running containers of every compose stack"
+- name: "🔍 List the running containers with their compose stack"
   ansible.builtin.command:
     argv:
       - container
       - ps
       - --no-trunc
-      - --filter
-      - label=com.docker.compose.oneoff=False
       - --format
-      - "{{ '{{.ID}}\t{{.Label \"com.docker.compose.project.working_dir\"}}' }}"
+      - "{{ '{{.ID}}\t{{.Names}}\t{{.Label \"com.docker.compose.oneoff\"}}\t{{.Label \"com.docker.compose.project.working_dir\"}}' }}"
   register: preflight_migrate_running
   changed_when: false
 
@@ -84,7 +84,7 @@
   ansible.builtin.set_fact:
     preflight_migrate_restarts: >-
       {{ preflight_migrate_running.stdout_lines
-         | preflight_stack_containers(preflight_migrate_plan.stacks) }}
+         | preflight_stack_containers(preflight_migrate_plan.stacks, preflight_migrate_plan.launched) }}
 
 - name: "🚚 Move the networks while their stacks stand still"
   block:
