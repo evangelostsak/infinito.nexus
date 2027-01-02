@@ -200,6 +200,7 @@ def preflight_kept_networks(
     compositions: str,
     entities: Sequence[str],
     borrowed: Sequence[str],
+    launched: Sequence[str],
 ) -> list[str]:
     """The networks of roles outside the deploy a migration leaves alone.
 
@@ -208,32 +209,36 @@ def preflight_kept_networks(
         compositions: as :func:`preflight_migration_stacks` takes it.
         entities: as :func:`preflight_migration_stacks` takes it.
         borrowed: ``lookup('network_ownership', ...).borrowed``.
+        launched: ``lookup('network_ownership', ...).launched``.
     """
     return kept_networks(
         _listings(results, "preflight_kept_networks"),
         str(compositions),
         [str(entity) for entity in entities],
         [str(name) for name in borrowed],
+        [str(name) for name in launched],
     )
 
 
 def preflight_stack_containers(
-    lines: Sequence[str], stacks: Sequence[str]
+    lines: Sequence[str], stacks: Sequence[str], launched: Sequence[str]
 ) -> list[str]:
-    """The running containers of the stopped stacks, oldest first.
+    """The running containers the migration stops, oldest first.
 
     Args:
         lines: the lines of ``container ps``, formatted as
-            ``<id>\\t<compose working dir>``.
+            ``<id>\\t<name>\\t<compose one-off label>\\t<compose working dir>``.
         stacks: the ``stacks`` of :func:`preflight_migration_stacks`.
+        launched: the ``launched`` of :func:`preflight_migration_stacks`.
     """
-    return stack_containers([str(line) for line in lines], list(stacks))
+    return stack_containers([str(line) for line in lines], list(stacks), list(launched))
 
 
 def preflight_migration_stacks(
     results: Sequence[Mapping[str, Any]],
     compositions: str,
     entities: Sequence[str],
+    launched: Sequence[str],
 ) -> dict[str, list[str]]:
     """The compose stacks a migration stops, and the containers it cannot.
 
@@ -242,11 +247,13 @@ def preflight_migration_stacks(
             moved network, formatted as ``<names>\\t<compose working dir>``.
         compositions: ``DIR_COMPOSITIONS`` resolved by ``realpath``.
         entities: ``lookup('deploy_entities', group_names)``.
+        launched: ``lookup('network_ownership', ...).launched``.
     """
     return migration_stacks(
         _listings(results, "preflight_migration_stacks"),
         str(compositions),
         [str(entity) for entity in entities],
+        [str(name) for name in launched],
     )
 
 
