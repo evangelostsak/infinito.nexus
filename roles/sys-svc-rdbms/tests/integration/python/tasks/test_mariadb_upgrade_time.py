@@ -31,6 +31,8 @@ PLATFORM = {
     "DOCKER_IN_CONTAINER": False,
     "DOCKER_LOG_LABEL": "application",
     "DOCKER_RESTART_POLICY": "unless-stopped",
+    "NETWORK_IP_FAMILIES": ["ipv4"],
+    "NETWORK_ULA_PREFIX": "",
     "RUNTIME": "host",
     "SOFTWARE_DOMAIN": "infinito.example",
     "SWARM_REGISTRY_PREFIX": "",
